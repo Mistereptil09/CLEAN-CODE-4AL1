@@ -1,11 +1,15 @@
 package AL1.cleancode.domain.entities;
 
+import AL1.cleancode.domain.valueobjects.Conformity;
+import AL1.cleancode.domain.valueobjects.Evaluation;
 import AL1.cleancode.domain.valueobjects.Level;
+import AL1.cleancode.domain.valueobjects.Measure;
 import AL1.cleancode.domain.valueobjects.Metric;
 import AL1.cleancode.domain.valueobjects.Threshold;
 import AL1.cleancode.domain.valueobjects.UserId;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -80,6 +84,66 @@ public class Card {
         this.level = level;
         this.tags = Collections.unmodifiableSet(validatedTags);
         this.lastReviewDate = lastReviewDate;
+    }
+
+    /**
+     * Factory for newly created review cards (always starting at LEVEL_1 with no prior review date).
+     */
+    public static Card create(
+            UUID id,
+            UserId ownerId,
+            String module,
+            Metric metric,
+            Threshold threshold,
+            Set<String> tags
+    ) {
+        return new Card(id, ownerId, module, metric, threshold, Level.LEVEL_1, tags, null);
+    }
+
+    /**
+     * Evaluates a measure against this card's threshold without mutating state.
+     */
+    public Evaluation evaluate(Measure measure) {
+        return Evaluation.of(measure, threshold, metric.comparison());
+    }
+
+    /**
+     * Records a review for this card, updating its level and lastReviewDate.
+     * When {@code forceConformity} is true (waiver), the card advances as CONFORM
+     * while still returning the objective Evaluation.
+     */
+    public Evaluation review(Measure measure, boolean forceConformity, LocalDate reviewDate) {
+        if (measure == null) {
+            throw new IllegalArgumentException("Review measure must not be null.");
+        }
+        if (reviewDate == null) {
+            throw new IllegalArgumentException("Review date must not be null.");
+        }
+        if (level.isStabilized()) {
+            throw new IllegalStateException("Stabilized cards cannot be reviewed.");
+        }
+
+        Evaluation evaluation = evaluate(measure);
+        Conformity effectiveConformity = forceConformity ? Conformity.CONFORM : evaluation.conformity();
+        this.level = this.level.nextLevelFor(effectiveConformity);
+        this.lastReviewDate = reviewDate;
+        return evaluation;
+    }
+
+    public boolean isStabilized() {
+        return level.isStabilized();
+    }
+
+    public boolean hasAnyTag(Collection<String> queriedTags) {
+        if (queriedTags == null || queriedTags.isEmpty()) {
+            return false;
+        }
+        for (String queriedTag : queriedTags) {
+            if (queriedTag != null && tags.contains(queriedTag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public UUID getId() {
