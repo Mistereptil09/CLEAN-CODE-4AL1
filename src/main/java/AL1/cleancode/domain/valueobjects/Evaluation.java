@@ -42,4 +42,30 @@ public record Evaluation(
             throw new IllegalArgumentException("A MAJOR_DEVIATION evaluation must have a deviation rate strictly greater than 0.20.");
         }
     }
+
+    /**
+     * Evaluates a Measure against a Threshold using the metric's Comparison rule.
+     * Deviation rate is 0 when conform, otherwise |measure - threshold| / threshold.
+     */
+    public static Evaluation of(Measure measure, Threshold threshold, Comparison comparison) {
+        if (measure == null) {
+            throw new IllegalArgumentException("Evaluation measure must not be null.");
+        }
+        if (threshold == null) {
+            throw new IllegalArgumentException("Evaluation threshold must not be null.");
+        }
+        if (comparison == null) {
+            throw new IllegalArgumentException("Evaluation comparison must not be null.");
+        }
+
+        if (comparison.isConform(measure, threshold)) {
+            return new Evaluation(measure, threshold, comparison, 0.0, Conformity.CONFORM);
+        }
+
+        double deviationRate = Math.abs(measure.value() - threshold.value()) / threshold.value();
+        Conformity conformity = deviationRate <= MINOR_DEVIATION_MAX_RATE
+                ? Conformity.MINOR_DEVIATION
+                : Conformity.MAJOR_DEVIATION;
+        return new Evaluation(measure, threshold, comparison, deviationRate, conformity);
+    }
 }
